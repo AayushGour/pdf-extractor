@@ -248,33 +248,46 @@ class PDFExtractor:
         """Extract images from PDF"""
         elements = []
         pdf_stream = io.BytesIO(pdf_bytes)
-        reader = PdfReader(pdf_stream)
         
-        for page_num, page in enumerate(reader.pages, start=1):
-            if '/XObject' in page['/Resources']:
-                x_objects = page['/Resources']['/XObject'].get_object()
-                
-                for idx, obj_name in enumerate(x_objects):
-                    obj = x_objects[obj_name]
-                    
-                    if obj['/Subtype'] == '/Image':
-                        element = {
-                            "type": "image",
-                            "id": f"image_{page_num}_{idx}",
-                            "bbox": [0, 0, 100, 100],
-                            "page": page_num,
-                            "readingOrder": 2000 + idx,
-                            "image": {
-                                "id": f"img_{page_num}_{idx}",
-                                "page": page_num,
-                                "bbox": [0, 0, 100, 100],
-                                "width": obj.get('/Width', 0),
-                                "height": obj.get('/Height', 0),
-                                "format": "png",
-                                "url": f"image_{page_num}_{idx}.png"
-                            }
-                        }
-                        elements.append(element)
+        try:
+            reader = PdfReader(pdf_stream)
+            
+            for page_num, page in enumerate(reader.pages, start=1):
+                # Check if page has Resources and XObject
+                if '/Resources' in page and '/XObject' in page['/Resources']:
+                    try:
+                        x_objects = page['/Resources']['/XObject'].get_object()
+                        
+                        for idx, obj_name in enumerate(x_objects):
+                            try:
+                                obj = x_objects[obj_name]
+                                
+                                if obj.get('/Subtype') == '/Image':
+                                    element = {
+                                        "type": "image",
+                                        "id": f"image_{page_num}_{idx}",
+                                        "bbox": [0, 0, 100, 100],
+                                        "page": page_num,
+                                        "readingOrder": 2000 + idx,
+                                        "image": {
+                                            "id": f"img_{page_num}_{idx}",
+                                            "page": page_num,
+                                            "bbox": [0, 0, 100, 100],
+                                            "width": obj.get('/Width', 0),
+                                            "height": obj.get('/Height', 0),
+                                            "format": "png",
+                                            "url": f"image_{page_num}_{idx}.png"
+                                        }
+                                    }
+                                    elements.append(element)
+                            except Exception as e:
+                                logger.warning(f"Error processing image object {obj_name}: {str(e)}")
+                                continue
+                    except Exception as e:
+                        logger.warning(f"Error accessing XObjects on page {page_num}: {str(e)}")
+                        continue
+        except Exception as e:
+            logger.warning(f"Error extracting images: {str(e)}")
         
         return elements
     
